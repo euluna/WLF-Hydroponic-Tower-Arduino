@@ -93,6 +93,10 @@ enum LevelState
 #define TRIG_2 11 // sound pluse is to pin 9
 #define ECHO_2 12 // echo is pin 10
 
+bool printLabels = true;    // if CSV header should be included
+bool humanReadable = true;  // true = single-row formatted output, false = CSV
+bool overwriteLine = false; // true = overwrite same line in place (ANSI terminal required)
+
 LevelState levelState = Normal;
 // FOR JACOB: Determine these values
 const int warnLEDPin = 15;
@@ -111,7 +115,6 @@ float slope = 4.87012897;
 float offset = -2.306816462;
 
 DHT dht(DHTPIN, DHTTYPE);
-bool printLabels = true; // if CSV header should be included
 float humPercent;
 float ambTemp;
 
@@ -128,6 +131,10 @@ volatile int flowCount_1;
 volatile int flowCount_2;
 volatile int flowCount_3;
 volatile int flowCount_4;
+void Flow1();
+void Flow2();
+void Flow3();
+void Flow4();
 
 BH1750 lightMeter_1;
 // BH1750 lightMeter_2;
@@ -189,8 +196,8 @@ void setup()
   pinMode(ECHO_2, INPUT);  // Echo is input
   // pullup resistor temp sensor
   pinMode(ONE_WIRE_BUS, INPUT_PULLUP);
-  if (printLabels)
-    Serial.println("Time (ms), PH, Light (lx), Humidity (%), Ambient Temp (°C), Liquid Temp (°C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)"); // CSV header
+  if (printLabels && !humanReadable)
+    Serial.println("Time (ms), PH, Light (lx), Humidity (%), Ambient Temp (C), Liquid Temp (C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)"); // CSV header
 }
 
 unsigned long levelTime = 0; // time when water level event was sensed
@@ -351,32 +358,90 @@ void loop()
     }
   }
 
-  Serial.print(currTime);
-  Serial.print(",");
-  Serial.print(ph);
-  Serial.print(",");
-  Serial.print(lux_1);
-  Serial.print(",");
-  Serial.print(humPercent);
-  Serial.print(",");
-  Serial.print(ambTemp);
-  Serial.print(",");
-  Serial.print(tempC);
-  Serial.print(",");
-  Serial.print(ppm);
-  Serial.print(",");
-  Serial.print(waterLevel_1);
-  Serial.print(",");
-  Serial.print(waterLevel_2);
-  Serial.print(",");
-  Serial.print(flowRate_1);
-  Serial.print(",");
-  Serial.print(flowRate_2);
-  Serial.print(",");
-  Serial.print(flowRate_3);
-  Serial.print(",");
-  Serial.print(flowRate_4);
-  Serial.println();
+  if (humanReadable)
+  {
+    unsigned long totalSec = currTime / 1000;
+    unsigned int hrs = totalSec / 3600;
+    unsigned int mins = (totalSec % 3600) / 60;
+    unsigned int secs = totalSec % 60;
+
+    if (overwriteLine)
+      Serial.print("\033[2K\r");
+
+    if (hrs < 10)
+      Serial.print('0');
+    Serial.print(hrs);
+    Serial.print(':');
+    if (mins < 10)
+      Serial.print('0');
+    Serial.print(mins);
+    Serial.print(':');
+    if (secs < 10)
+      Serial.print('0');
+    Serial.print(secs);
+
+    Serial.print(" | ");
+    Serial.print(levelState == Normal ? "NORMAL " : (levelState == Warn ? "WARN   " : "SHUTOFF"));
+    Serial.print(" | pH ");
+    Serial.print(ph, 2);
+    Serial.print(" | Lx ");
+    Serial.print(lux_1, 0);
+    Serial.print(" | H ");
+    Serial.print(humPercent, 0);
+    Serial.print('%');
+    Serial.print(" | AT ");
+    Serial.print(ambTemp, 1);
+    Serial.print(" | LT ");
+    Serial.print(tempC, 2);
+    Serial.print(" | TDS ");
+    Serial.print(ppm, 0);
+    Serial.print(" | WL ");
+    Serial.print(waterLevel_1, 1);
+    Serial.print('/');
+    Serial.print(waterLevel_2, 1);
+    Serial.print(" (");
+    Serial.print(avg_level, 1);
+    Serial.print(')');
+    Serial.print(" | F ");
+    Serial.print(flowRate_1, 2);
+    Serial.print(',');
+    Serial.print(flowRate_2, 2);
+    Serial.print(',');
+    Serial.print(flowRate_3, 2);
+    Serial.print(',');
+    Serial.print(flowRate_4, 2);
+
+    if (!overwriteLine)
+      Serial.println();
+  }
+  else
+  {
+    Serial.print(currTime);
+    Serial.print(",");
+    Serial.print(ph);
+    Serial.print(",");
+    Serial.print(lux_1);
+    Serial.print(",");
+    Serial.print(humPercent);
+    Serial.print(",");
+    Serial.print(ambTemp);
+    Serial.print(",");
+    Serial.print(tempC);
+    Serial.print(",");
+    Serial.print(ppm);
+    Serial.print(",");
+    Serial.print(waterLevel_1);
+    Serial.print(",");
+    Serial.print(waterLevel_2);
+    Serial.print(",");
+    Serial.print(flowRate_1);
+    Serial.print(",");
+    Serial.print(flowRate_2);
+    Serial.print(",");
+    Serial.print(flowRate_3);
+    Serial.print(",");
+    Serial.println(flowRate_4);
+  }
 }
 
 void Flow1()
