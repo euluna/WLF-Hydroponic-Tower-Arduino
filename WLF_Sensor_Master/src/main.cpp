@@ -18,9 +18,9 @@ Humidity Sensor (DHT11) Connections:
 Flow Sensor (GR108) Connections:
 - Red Wire (VCC+) to 5V
 - Yellow Wire (of sensor 1) to flowPin_1 (Digital Pin 5 by default)
-- Yellow Wire (of sensor 1) to flowPin_2 (Digital Pin 6 by default)
-- Yellow Wire (of sensor 2) to flowPin_3 (Digital Pin 7 by default)
-- Yellow Wire (of sensor 3) to flowPin_4 (Digital Pin 8 by default)
+- Yellow Wire (of sensor 2) to flowPin_2 (Digital Pin 6 by default)
+- Yellow Wire (of sensor 3) to flowPin_3 (Digital Pin 7 by default)
+- Yellow Wire (of sensor 4) to flowPin_4 (Digital Pin 8 by default)
 - Black Wire (GND-) to GND
 
 Flow Rate (Amazon Datasheet):
@@ -30,17 +30,11 @@ Flow Rate (Amazon Datasheet):
 - Q is L/Min
 - 5.5 is Sensor Constant
 
-///!NOTE! = tankHeight variable has been randomly set to 30cm
-//tankHeight variable is vertical disctance (cm) from Ultrasonic sensor's face to bottom of tank
-// refer to line 145 to change
-
-Water Level Sensors (2):
-- Trig (Of sensor 1) to TRIG_1 (Digital Pin 9 by default)
-- Echo (of sensor 1) to ECHO_1 (Digtal Pin 10 by default)
-- Trig (of sensor 2) to TRIG_2 (Digital Pin 11 by default)
-- Echo (of sensor 2) to ECHO_2 (Digtal Pin 12 by default)
-- GND to GND
-- VCC to 5V
+High Water Level Sensor (XKC-Y25-V):
+- Brown Wire (VCC) to 5V
+- Blue Wire (GND) to GND
+- Yellow Wire (OUT) to HIGH_LEVEL_PIN (Digital Pin 9 by default)
+- Black Wire (MODE) disconnected (floating = HIGH when wet)
 
 TDs sensor:
 - Yellow wire to A3
@@ -73,11 +67,7 @@ enum LevelState
 #define ONE_WIRE_BUS 2 // digital pin connected to DAT on sensor
 #define DHTPIN 3       // alternatively, use pins 3, 4, 5, 12, 13, or 14
 #define DHTTYPE DHT11
-// waterlevel
-#define TRIG_1 9  // sound pluse is to pin 9
-#define ECHO_1 10 // echo is pin 10
-#define TRIG_2 11 // sound pluse is to pin 9
-#define ECHO_2 12 // echo is pin 10
+#define HIGH_LEVEL_PIN 9 // XKC-Y25-V yellow signal wire (replaces ultrasonic sensors)
 
 bool printLabels = true;    // if CSV header should be included
 bool humanReadable = true;  // true = single-row formatted output, false = CSV
@@ -87,11 +77,7 @@ LevelState levelState = Normal;
 // FOR JACOB: Determine these values
 const int warnLEDPin = 15;
 const int pumpShutoffPin = 16;
-float maxLevel = 50;                   // the max level to shutoff before the reservoir overflows
-float highWarnLevel = 45;              // reservoir high water level warning
-float lowWarnLevel = 10;               // reservoir low water level warning
-float minLevel = 20;                   // the min level to shutoff before reservoir gets too low
-const unsigned long levelDelay = 5000; // 5 second delay between waterlevel trigger and event firing (shutoff / warning)
+const unsigned long dryResetMs = 5000; // must stay dry 5 s before pump restarts
 
 int phPin = A0;
 float phVolt;
@@ -104,23 +90,23 @@ DHT dht(DHTPIN, DHTTYPE);
 float humPercent;
 float ambTemp;
 
-// int flowPin_1 = 5;              // pin can be modified as desired
-// int flowPin_2 = 6;              // pin can be modified as desired
-// int flowPin_3 = 7;              // pin can be modified as desired
-// int flowPin_4 = 8;              // pin can be modified as desired
-// double flowRate_1;              // main value to record
-// double flowRate_2;              // main value to record
-// double flowRate_3;              // main value to record
-// double flowRate_4;              // main value to record
-// float flowSensorConstant = 5.5; // according to datasheet, should be 5.5 (uncalibrated)
-// volatile int flowCount_1;
-// volatile int flowCount_2;
-// volatile int flowCount_3;
-// volatile int flowCount_4;
-// void Flow1();
-// void Flow2();
-// void Flow3();
-// void Flow4();
+int flowPin_1 = 5;              // pin can be modified as desired
+int flowPin_2 = 6;              // pin can be modified as desired
+int flowPin_3 = 7;              // pin can be modified as desired
+int flowPin_4 = 8;              // pin can be modified as desired
+double flowRate_1;              // main value to record
+double flowRate_2;              // main value to record
+double flowRate_3;              // main value to record
+double flowRate_4;              // main value to record
+float flowSensorConstant = 5.5; // according to datasheet, should be 5.5 (uncalibrated)
+volatile int flowCount_1;
+volatile int flowCount_2;
+volatile int flowCount_3;
+volatile int flowCount_4;
+void Flow1();
+void Flow2();
+void Flow3();
+void Flow4();
 
 int recordPeriod = 2; // delay between data readings, in seconds
 
@@ -135,57 +121,56 @@ float tempC = 0;
 float voltagetds = 0;
 float ppm = 0;
 
-// -------------------------------------------------------------
-// NEW: The distance of the Ultrasonic sensor to bottom of reservoir
-// Measure from the sensor face down to the bottom of the reservoir
-// -------------------------------------------------------------
-float tankHeight_1 = 30.0; // <-- NEW (change this value)
-float tankHeight_2 = 30.0; // <-- NEW (change this value)
-
 void setup()
 {
   // Initialize the flow sensors
-  // pinMode(flowPin_1, INPUT); // set input pins
-  // pinMode(flowPin_2, INPUT);
-  // pinMode(flowPin_3, INPUT);
-  // pinMode(flowPin_4, INPUT);
+  pinMode(flowPin_1, INPUT); // set input pins
+  pinMode(flowPin_2, INPUT);
+  pinMode(flowPin_3, INPUT);
+  pinMode(flowPin_4, INPUT);
   pinMode(warnLEDPin, OUTPUT);
   pinMode(pumpShutoffPin, OUTPUT);
   digitalWrite(warnLEDPin, LOW);
   digitalWrite(pumpShutoffPin, LOW); // initialize pump shutoff and LED as off
   Serial.begin(9600);
-  // attachInterrupt(digitalPinToInterrupt(flowPin_1), Flow1, RISING);
-  // attachInterrupt(digitalPinToInterrupt(flowPin_2), Flow2, RISING);
-  // attachInterrupt(digitalPinToInterrupt(flowPin_3), Flow3, RISING);
-  // attachInterrupt(digitalPinToInterrupt(flowPin_4), Flow4, RISING);
+  attachInterrupt(digitalPinToInterrupt(flowPin_1), Flow1, RISING);
+  attachInterrupt(digitalPinToInterrupt(flowPin_2), Flow2, RISING);
+  attachInterrupt(digitalPinToInterrupt(flowPin_3), Flow3, RISING);
+  attachInterrupt(digitalPinToInterrupt(flowPin_4), Flow4, RISING);
   //  Initialize the DHT sensor
   dht.begin();
   // initialize tds
   sensors.begin();
-  // waterlevel
-  pinMode(TRIG_1, OUTPUT); // sound pulse is output
-  pinMode(ECHO_1, INPUT);  // Echo is input
-  pinMode(TRIG_2, OUTPUT); // sound pulse is output
-  pinMode(ECHO_2, INPUT);  // Echo is input
+  // high water level switch (XKC-Y25-V drives HIGH/LOW actively, so plain INPUT)
+  pinMode(HIGH_LEVEL_PIN, INPUT);
   // pullup resistor temp sensor
   pinMode(ONE_WIRE_BUS, INPUT_PULLUP);
   if (printLabels && !humanReadable)
-  {
-    Serial.print("Time (ms), PH, Humidity (%), Ambient Temp (C), Liquid Temp (C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm)"); // CSV header
-    // Serial.print(", Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)");
-    Serial.println();
-  }
+    Serial.println("Time (ms), PH, Humidity (%), Ambient Temp (C), Liquid Temp (C), TDS (ppm), High Water (0/1), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)"); // CSV header
 }
 
-unsigned long levelTime = 0; // time when water level event was sensed
+unsigned long lastWetTime = 0; // last time XKC-Y25-V detected liquid
 void loop()
 {
+  // Check high-water sensor first so a failed DHT11 read cannot block shutoff
+  bool waterTooHigh = (digitalRead(HIGH_LEVEL_PIN) == HIGH);
+  if (waterTooHigh)
+  {
+    levelState = Shutoff;
+    lastWetTime = millis();
+    digitalWrite(warnLEDPin, HIGH);
+    digitalWrite(pumpShutoffPin, HIGH); // flip HIGH/LOW if your relay is active-LOW
+  }
+  else if (levelState == Shutoff && (millis() - lastWetTime >= dryResetMs))
+  {
+    levelState = Normal;
+    digitalWrite(warnLEDPin, LOW);
+    digitalWrite(pumpShutoffPin, LOW);
+  }
+
   humPercent = dht.readHumidity();
   ambTemp = dht.readTemperature();
-
-  // repeat loop early if failed read
-  if (isnan(humPercent) || isnan(ambTemp))
-    return;
+  bool dhtOk = !(isnan(humPercent) || isnan(ambTemp));
 
   // ph
   int sensorValue = analogRead(phPin);
@@ -193,13 +178,13 @@ void loop()
   ph = slope * phVolt + offset;
 
   // flow
-  // noInterrupts();
-  // flowCount_1 = 0;
-  // flowCount_2 = 0;
-  // flowCount_3 = 0;
-  // flowCount_4 = 0;
-  // interrupts();
-  // unsigned long flowStartTime = millis();
+  noInterrupts();
+  flowCount_1 = 0;
+  flowCount_2 = 0;
+  flowCount_3 = 0;
+  flowCount_4 = 0;
+  interrupts();
+  unsigned long flowStartTime = millis();
 
   // temp sensor
   sensors.requestTemperatures();
@@ -210,125 +195,22 @@ void loop()
   voltagetds = tdsOutput * (5.0 / 1023.0);
   ppm = (voltagetds * 1000 / 500) * 1.1;
 
-  // waterlevel Sensor
-  long duration_1;
-  long duration_2;
-  float distance_1;
-  float distance_2;
-  float waterLevel_1; // <-- NEW Variable to store calculated water level
-  float waterLevel_2;
-
-  // Trigger ultrasonic pulse
-  digitalWrite(TRIG_1, LOW); // when pin is low no sound is emitted
-  delayMicroseconds(2);
-  digitalWrite(TRIG_1, HIGH); // pulse sent
-  delayMicroseconds(10);
-  digitalWrite(TRIG_1, LOW); // ends pulse
-
-  // Measure return time
-  duration_1 = pulseIn(ECHO_1, HIGH, 30000); // pulseIn() function measures time in this case the time for which the echo pin is high
-
-  delay(30);
-  digitalWrite(TRIG_2, LOW); // when pin is low no sound is emitted
-  delayMicroseconds(2);
-  digitalWrite(TRIG_2, HIGH); // pulse sent
-  delayMicroseconds(10);
-  digitalWrite(TRIG_2, LOW); // ends pulse
-
-  duration_2 = pulseIn(ECHO_2, HIGH, 30000);
-
-  // Convert to distance (in cm)
-  distance_1 = duration_1 * 0.034 / 2; // 0.034 is the speed of sound  in cm per mircosecond
-  distance_2 = duration_2 * 0.034 / 2;
-
-  // -------------------------------------------------------------
-  // NEW: Calculate the actual water level in the reservoir
-  // -------------------------------------------------------------
-  waterLevel_1 = tankHeight_1 - distance_1; // <-- NEW
-  waterLevel_2 = tankHeight_2 - distance_2;
-
   delay(1000UL * recordPeriod); // delay for some number of seconds
-  // noInterrupts();               // disable interrupts again
-  // int count_1 = flowCount_1;
-  // int count_2 = flowCount_2;
-  // int count_3 = flowCount_3;
-  // int count_4 = flowCount_4;
-  // interrupts(); // enable interrupt for recordDelay
-  // double flowElapsedSec = (millis() - flowStartTime) / 1000.0;
+  noInterrupts();               // disable interrupts again
+  int count_1 = flowCount_1;
+  int count_2 = flowCount_2;
+  int count_3 = flowCount_3;
+  int count_4 = flowCount_4;
+  interrupts(); // enable interrupt for recordDelay
+  double flowElapsedSec = (millis() - flowStartTime) / 1000.0;
 
   // since F=(5.5*Q), Q = F/5.5, where Q is in L/min and F is in Hz
-  // flowRate_1 = (count_1 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  // flowRate_2 = (count_2 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  // flowRate_3 = (count_3 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  // flowRate_4 = (count_4 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  flowRate_1 = (count_1 / flowElapsedSec) / flowSensorConstant;
+  flowRate_2 = (count_2 / flowElapsedSec) / flowSensorConstant;
+  flowRate_3 = (count_3 / flowElapsedSec) / flowSensorConstant;
+  flowRate_4 = (count_4 / flowElapsedSec) / flowSensorConstant;
 
-  unsigned long currTime = millis(); // current time at end of this iteration, after values level is calculated
-
-  // ---------------------------------------------------------- SYSTEM CONTROLS -------------------------------------------------------
-  // Send power to / away from hardware as needed
-
-  float avg_level = (waterLevel_1 + waterLevel_2) / 2.0; // get average water level
-
-  if (avg_level >= maxLevel || avg_level <= minLevel) // we are above max level, or below min level
-  {
-    switch (levelState)
-    {
-    case Normal: // we were operating normally last iteration (sudden flood or sensor interference)
-      // upgrade to warn mode, set timer
-      levelState = Warn;
-      levelTime = currTime;
-      break;
-    case Warn:
-      // Upgrade to shutoff mode, set timer
-      levelState = Shutoff;
-      levelTime = currTime;
-      break;
-    default:
-      // We are still in shutoff state after levelDelay seconds
-      if (currTime - levelTime >= levelDelay)
-      {
-        digitalWrite(warnLEDPin, HIGH); // for now, warn LED also goes on when in shutoff
-        digitalWrite(pumpShutoffPin, HIGH);
-      }
-      break;
-    }
-  }
-  else if (avg_level < highWarnLevel && avg_level > lowWarnLevel) // we are in ideal range
-  {
-    switch (levelState)
-    {
-    case Normal:
-      // continue ideal operation
-      break;
-    default: // we recovered from a warning or shutoff state
-      levelState = Normal;
-      digitalWrite(warnLEDPin, LOW);
-      digitalWrite(pumpShutoffPin, LOW);
-      break;
-    }
-  }
-  else if (avg_level >= highWarnLevel || avg_level <= lowWarnLevel) // we are in either warning zone
-  {
-    switch (levelState)
-    {
-    case Normal: // was in normal operation at last cycle
-      // set timer, and enter warning mode
-      levelState = Warn;
-      levelTime = currTime;
-      break;
-    case Warn:
-      // We are still in warning state after levelDelay seconds
-      if (currTime - levelTime >= levelDelay)
-      {
-        digitalWrite(warnLEDPin, HIGH); // turn on warning LED
-      }
-      break;
-    default: // came from shutoff state lowered into warning state
-      levelState = Warn;
-      // in this case, we are probably still very close to the shutoff region, so the pumps will remain off until we return to the ideal range
-      break;
-    }
-  }
+  unsigned long currTime = millis(); // current time at end of this iteration
 
   if (humanReadable)
   {
@@ -353,33 +235,36 @@ void loop()
     Serial.print(secs);
 
     Serial.print(" | ");
-    Serial.print(levelState == Normal ? "NORMAL " : (levelState == Warn ? "WARN   " : "SHUTOFF"));
+    Serial.print(levelState == Normal ? "NORMAL " : "SHUTOFF");
     Serial.print(" | pH ");
     Serial.print(ph, 2);
     Serial.print(" | H ");
-    Serial.print(humPercent, 0);
-    Serial.print('%');
+    if (dhtOk)
+    {
+      Serial.print(humPercent, 0);
+      Serial.print('%');
+    }
+    else
+      Serial.print("NA");
     Serial.print(" | AT ");
-    Serial.print(ambTemp, 1);
+    if (dhtOk)
+      Serial.print(ambTemp, 1);
+    else
+      Serial.print("NA");
     Serial.print(" | LT ");
     Serial.print(tempC, 2);
     Serial.print(" | TDS ");
     Serial.print(ppm, 0);
-    Serial.print(" | WL ");
-    Serial.print(waterLevel_1, 1);
-    Serial.print('/');
-    Serial.print(waterLevel_2, 1);
-    Serial.print(" (");
-    Serial.print(avg_level, 1);
-    Serial.print(')');
-    // Serial.print(" | F ");
-    // Serial.print(flowRate_1, 2);
-    // Serial.print(',');
-    // Serial.print(flowRate_2, 2);
-    // Serial.print(',');
-    // Serial.print(flowRate_3, 2);
-    // Serial.print(',');
-    // Serial.print(flowRate_4, 2);
+    Serial.print(" | HW ");
+    Serial.print(waterTooHigh ? "WET" : "DRY");
+    Serial.print(" | F ");
+    Serial.print(flowRate_1, 2);
+    Serial.print(',');
+    Serial.print(flowRate_2, 2);
+    Serial.print(',');
+    Serial.print(flowRate_3, 2);
+    Serial.print(',');
+    Serial.print(flowRate_4, 2);
 
     if (!overwriteLine)
       Serial.println();
@@ -390,42 +275,45 @@ void loop()
     Serial.print(",");
     Serial.print(ph);
     Serial.print(",");
-    Serial.print(humPercent);
+    if (dhtOk)
+      Serial.print(humPercent);
+    else
+      Serial.print("NA");
     Serial.print(",");
-    Serial.print(ambTemp);
+    if (dhtOk)
+      Serial.print(ambTemp);
+    else
+      Serial.print("NA");
     Serial.print(",");
     Serial.print(tempC);
     Serial.print(",");
     Serial.print(ppm);
     Serial.print(",");
-    Serial.print(waterLevel_1);
+    Serial.print(waterTooHigh ? 1 : 0);
     Serial.print(",");
-    Serial.print(waterLevel_2);
-    // Serial.print(",");
-    // Serial.print(flowRate_1);
-    // Serial.print(",");
-    // Serial.print(flowRate_2);
-    // Serial.print(",");
-    // Serial.print(flowRate_3);
-    // Serial.print(",");
-    // Serial.print(flowRate_4);
-    Serial.println();
+    Serial.print(flowRate_1);
+    Serial.print(",");
+    Serial.print(flowRate_2);
+    Serial.print(",");
+    Serial.print(flowRate_3);
+    Serial.print(",");
+    Serial.println(flowRate_4);
   }
 }
 
-// void Flow1()
-// {
-//   flowCount_1++;
-// }
-// void Flow2()
-// {
-//   flowCount_2++;
-// }
-// void Flow3()
-// {
-//   flowCount_3++;
-// }
-// void Flow4()
-// {
-//   flowCount_4++;
-// }
+void Flow1()
+{
+  flowCount_1++;
+}
+void Flow2()
+{
+  flowCount_2++;
+}
+void Flow3()
+{
+  flowCount_3++;
+}
+void Flow4()
+{
+  flowCount_4++;
+}
