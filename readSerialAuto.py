@@ -5,7 +5,7 @@
 import serial # pip install pyserial
 from datetime import datetime, timedelta# for time and date related file naming, organization
 
-arduino_port = "COM6" #feel free to adjust
+arduino_port = "COM8" #feel free to adjust
 baud = 9600
 currTime = datetime.now() # exact current system time
 now = datetime(currTime.year, currTime.month, currTime.day, currTime.hour, currTime.minute) # approx current time (by hour, min)
