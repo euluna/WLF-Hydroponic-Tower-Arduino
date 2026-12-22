@@ -10,18 +10,6 @@ PH Sensor Connections:
 - Yellow Wire to phPin (A0 by default)
 - Black Wire to GND
 
-Light Sensor (BH1750) Connections:
-- VCC to 3V3 or 5V
-- GND to GND
-- SCL to SCL (Digital Pin 21)
-- SDA to SDA (Digital Pin 20)
-- ADD to (not connected) or GND
-
-ADD pin is used to set sensor I2C address. If it has voltage greater or equal
-to 0.7VCC voltage (e.g. you've connected it to VCC) the sensor address will be
-0x5C. In other case (if ADD voltage less than 0.7 * VCC) the sensor address
-will be 0x23 (by default).
-
 Humidity Sensor (DHT11) Connections:
 - VCC to 5V
 - DATA to DHTPIN (Digital Pin 3 by default)
@@ -80,8 +68,6 @@ enum LevelState
 };
 
 #include "DHT.h"
-#include <BH1750.h>
-#include <Wire.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #define ONE_WIRE_BUS 2 // digital pin connected to DAT on sensor
@@ -118,30 +104,25 @@ DHT dht(DHTPIN, DHTTYPE);
 float humPercent;
 float ambTemp;
 
-int flowPin_1 = 5;              // pin can be modified as desired
-int flowPin_2 = 6;              // pin can be modified as desired
-int flowPin_3 = 7;              // pin can be modified as desired
-int flowPin_4 = 8;              // pin can be modified as desired
-double flowRate_1;              // main value to record
-double flowRate_2;              // main value to record
-double flowRate_3;              // main value to record
-double flowRate_4;              // main value to record
-float flowSensorConstant = 5.5; // according to datasheet, should be 5.5 (uncalibrated)
-volatile int flowCount_1;
-volatile int flowCount_2;
-volatile int flowCount_3;
-volatile int flowCount_4;
-void Flow1();
-void Flow2();
-void Flow3();
-void Flow4();
+// int flowPin_1 = 5;              // pin can be modified as desired
+// int flowPin_2 = 6;              // pin can be modified as desired
+// int flowPin_3 = 7;              // pin can be modified as desired
+// int flowPin_4 = 8;              // pin can be modified as desired
+// double flowRate_1;              // main value to record
+// double flowRate_2;              // main value to record
+// double flowRate_3;              // main value to record
+// double flowRate_4;              // main value to record
+// float flowSensorConstant = 5.5; // according to datasheet, should be 5.5 (uncalibrated)
+// volatile int flowCount_1;
+// volatile int flowCount_2;
+// volatile int flowCount_3;
+// volatile int flowCount_4;
+// void Flow1();
+// void Flow2();
+// void Flow3();
+// void Flow4();
 
-BH1750 lightMeter_1;
-// BH1750 lightMeter_2;
-// BH1750 lightMeter_3;
 int recordPeriod = 2; // delay between data readings, in seconds
-
-float lux_1;
 
 OneWire oneWire(ONE_WIRE_BUS);
 DallasTemperature sensors(&oneWire);
@@ -164,27 +145,19 @@ float tankHeight_2 = 30.0; // <-- NEW (change this value)
 void setup()
 {
   // Initialize the flow sensors
-  pinMode(flowPin_1, INPUT); // set input pins
-  pinMode(flowPin_2, INPUT);
-  pinMode(flowPin_3, INPUT);
-  pinMode(flowPin_4, INPUT);
+  // pinMode(flowPin_1, INPUT); // set input pins
+  // pinMode(flowPin_2, INPUT);
+  // pinMode(flowPin_3, INPUT);
+  // pinMode(flowPin_4, INPUT);
   pinMode(warnLEDPin, OUTPUT);
   pinMode(pumpShutoffPin, OUTPUT);
   digitalWrite(warnLEDPin, LOW);
   digitalWrite(pumpShutoffPin, LOW); // initialize pump shutoff and LED as off
   Serial.begin(9600);
-  attachInterrupt(digitalPinToInterrupt(flowPin_1), Flow1, RISING);
-  attachInterrupt(digitalPinToInterrupt(flowPin_2), Flow2, RISING);
-  attachInterrupt(digitalPinToInterrupt(flowPin_3), Flow3, RISING);
-  attachInterrupt(digitalPinToInterrupt(flowPin_4), Flow4, RISING);
-  // Initialize the I2C bus (BH1750 library doesn't do this automatically)
-  Wire.begin();
-  // Wire2.begin(18,19);
-  // Wire3.begin(16,17);
-  lightMeter_1.begin();
-  lightMeter_1.configure(BH1750::CONTINUOUS_HIGH_RES_MODE);
-  // lightMeter_2.begin(BH1750::CONTINUOUS_HIGH_RES_MODE, 0x23, &Wire);
-  // lightMeter_3.begin(BH1750::CONTINUOUS_HIGH_RES_MODE, 0x23, &Wire3);
+  // attachInterrupt(digitalPinToInterrupt(flowPin_1), Flow1, RISING);
+  // attachInterrupt(digitalPinToInterrupt(flowPin_2), Flow2, RISING);
+  // attachInterrupt(digitalPinToInterrupt(flowPin_3), Flow3, RISING);
+  // attachInterrupt(digitalPinToInterrupt(flowPin_4), Flow4, RISING);
   //  Initialize the DHT sensor
   dht.begin();
   // initialize tds
@@ -197,7 +170,11 @@ void setup()
   // pullup resistor temp sensor
   pinMode(ONE_WIRE_BUS, INPUT_PULLUP);
   if (printLabels && !humanReadable)
-    Serial.println("Time (ms), PH, Light (lx), Humidity (%), Ambient Temp (C), Liquid Temp (C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)"); // CSV header
+  {
+    Serial.print("Time (ms), PH, Humidity (%), Ambient Temp (C), Liquid Temp (C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm)"); // CSV header
+    // Serial.print(", Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)");
+    Serial.println();
+  }
 }
 
 unsigned long levelTime = 0; // time when water level event was sensed
@@ -210,24 +187,19 @@ void loop()
   if (isnan(humPercent) || isnan(ambTemp))
     return;
 
-  // light
-  lux_1 = lightMeter_1.readLightLevel();
-  // lux_2 = lightMeter_2.readLightLevel();
-  // lux_3 = lightMeter_3.readLightLevel();
-
   // ph
   int sensorValue = analogRead(phPin);
   phVolt = sensorValue * (5.0 / 1023.0); // convert reading to voltage
   ph = slope * phVolt + offset;
 
   // flow
-  noInterrupts();
-  flowCount_1 = 0;
-  flowCount_2 = 0;
-  flowCount_3 = 0;
-  flowCount_4 = 0;
-  interrupts();
-  unsigned long flowStartTime = millis();
+  // noInterrupts();
+  // flowCount_1 = 0;
+  // flowCount_2 = 0;
+  // flowCount_3 = 0;
+  // flowCount_4 = 0;
+  // interrupts();
+  // unsigned long flowStartTime = millis();
 
   // temp sensor
   sensors.requestTemperatures();
@@ -276,19 +248,19 @@ void loop()
   waterLevel_2 = tankHeight_2 - distance_2;
 
   delay(1000UL * recordPeriod); // delay for some number of seconds
-  noInterrupts();               // disable interrupts again
-  int count_1 = flowCount_1;
-  int count_2 = flowCount_2;
-  int count_3 = flowCount_3;
-  int count_4 = flowCount_4;
-  interrupts(); // enable interrupt for recordDelay
-  double flowElapsedSec = (millis() - flowStartTime) / 1000.0;
+  // noInterrupts();               // disable interrupts again
+  // int count_1 = flowCount_1;
+  // int count_2 = flowCount_2;
+  // int count_3 = flowCount_3;
+  // int count_4 = flowCount_4;
+  // interrupts(); // enable interrupt for recordDelay
+  // double flowElapsedSec = (millis() - flowStartTime) / 1000.0;
 
   // since F=(5.5*Q), Q = F/5.5, where Q is in L/min and F is in Hz
-  flowRate_1 = (count_1 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_2 = (count_2 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_3 = (count_3 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_4 = (count_4 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  // flowRate_1 = (count_1 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  // flowRate_2 = (count_2 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  // flowRate_3 = (count_3 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  // flowRate_4 = (count_4 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
 
   unsigned long currTime = millis(); // current time at end of this iteration, after values level is calculated
 
@@ -384,8 +356,6 @@ void loop()
     Serial.print(levelState == Normal ? "NORMAL " : (levelState == Warn ? "WARN   " : "SHUTOFF"));
     Serial.print(" | pH ");
     Serial.print(ph, 2);
-    Serial.print(" | Lx ");
-    Serial.print(lux_1, 0);
     Serial.print(" | H ");
     Serial.print(humPercent, 0);
     Serial.print('%');
@@ -402,14 +372,14 @@ void loop()
     Serial.print(" (");
     Serial.print(avg_level, 1);
     Serial.print(')');
-    Serial.print(" | F ");
-    Serial.print(flowRate_1, 2);
-    Serial.print(',');
-    Serial.print(flowRate_2, 2);
-    Serial.print(',');
-    Serial.print(flowRate_3, 2);
-    Serial.print(',');
-    Serial.print(flowRate_4, 2);
+    // Serial.print(" | F ");
+    // Serial.print(flowRate_1, 2);
+    // Serial.print(',');
+    // Serial.print(flowRate_2, 2);
+    // Serial.print(',');
+    // Serial.print(flowRate_3, 2);
+    // Serial.print(',');
+    // Serial.print(flowRate_4, 2);
 
     if (!overwriteLine)
       Serial.println();
@@ -419,8 +389,6 @@ void loop()
     Serial.print(currTime);
     Serial.print(",");
     Serial.print(ph);
-    Serial.print(",");
-    Serial.print(lux_1);
     Serial.print(",");
     Serial.print(humPercent);
     Serial.print(",");
@@ -433,30 +401,31 @@ void loop()
     Serial.print(waterLevel_1);
     Serial.print(",");
     Serial.print(waterLevel_2);
-    Serial.print(",");
-    Serial.print(flowRate_1);
-    Serial.print(",");
-    Serial.print(flowRate_2);
-    Serial.print(",");
-    Serial.print(flowRate_3);
-    Serial.print(",");
-    Serial.println(flowRate_4);
+    // Serial.print(",");
+    // Serial.print(flowRate_1);
+    // Serial.print(",");
+    // Serial.print(flowRate_2);
+    // Serial.print(",");
+    // Serial.print(flowRate_3);
+    // Serial.print(",");
+    // Serial.print(flowRate_4);
+    Serial.println();
   }
 }
 
-void Flow1()
-{
-  flowCount_1++;
-}
-void Flow2()
-{
-  flowCount_2++;
-}
-void Flow3()
-{
-  flowCount_3++;
-}
-void Flow4()
-{
-  flowCount_4++;
-}
+// void Flow1()
+// {
+//   flowCount_1++;
+// }
+// void Flow2()
+// {
+//   flowCount_2++;
+// }
+// void Flow3()
+// {
+//   flowCount_3++;
+// }
+// void Flow4()
+// {
+//   flowCount_4++;
+// }
