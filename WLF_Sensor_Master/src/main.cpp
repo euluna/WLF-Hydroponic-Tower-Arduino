@@ -11,11 +11,11 @@ PH Sensor Connections:
 - Black Wire to GND
 
 Light Sensor (BH1750) Connections:
-  - VCC to 3V3 or 5V
-  - GND to GND
-  - SCL to SCL (Digital Pin 21)
-  - SDA to SDA (Digital Pin 20)
-  - ADD to (not connected) or GND
+- VCC to 3V3 or 5V
+- GND to GND
+- SCL to SCL (Digital Pin 21)
+- SDA to SDA (Digital Pin 20)
+- ADD to (not connected) or GND
 
 ADD pin is used to set sensor I2C address. If it has voltage greater or equal
 to 0.7VCC voltage (e.g. you've connected it to VCC) the sensor address will be
@@ -23,46 +23,46 @@ to 0.7VCC voltage (e.g. you've connected it to VCC) the sensor address will be
 will be 0x23 (by default).
 
 Humidity Sensor (DHT11) Connections:
-  - VCC to 5V
-  - DATA to DHTPIN (Digital Pin 3 by default)
-  - GND to GND
+- VCC to 5V
+- DATA to DHTPIN (Digital Pin 3 by default)
+- GND to GND
 
 Flow Sensor (GR108) Connections:
-  - Red Wire (VCC+) to 5V
-  - Yellow Wire (of sensor 1) to flowPin_1 (Digital Pin 5 by default)
-  - Yellow Wire (of sensor 1) to flowPin_2 (Digital Pin 6 by default)
-  - Yellow Wire (of sensor 2) to flowPin_3 (Digital Pin 7 by default)
-  - Yellow Wire (of sensor 3) to flowPin_4 (Digital Pin 8 by default)
-  - Black Wire (GND-) to GND
+- Red Wire (VCC+) to 5V
+- Yellow Wire (of sensor 1) to flowPin_1 (Digital Pin 5 by default)
+- Yellow Wire (of sensor 1) to flowPin_2 (Digital Pin 6 by default)
+- Yellow Wire (of sensor 2) to flowPin_3 (Digital Pin 7 by default)
+- Yellow Wire (of sensor 3) to flowPin_4 (Digital Pin 8 by default)
+- Black Wire (GND-) to GND
 
 Flow Rate (Amazon Datasheet):
-  - F=(5.5*Q)±2%
+- F=(5.5*Q)±2%
   Where:
-  - F is frequency in Hz
-  - Q is L/Min
-  - 5.5 is Sensor Constant
+- F is frequency in Hz
+- Q is L/Min
+- 5.5 is Sensor Constant
 
 ///!NOTE! = tankHeight variable has been randomly set to 30cm
 //tankHeight variable is vertical disctance (cm) from Ultrasonic sensor's face to bottom of tank
 // refer to line 145 to change
 
 Water Level Sensors (2):
-  - Trig (Of sensor 1) to TRIG_1 (Digital Pin 9 by default)
-  - Echo (of sensor 1) to ECHO_1 (Digtal Pin 10 by default)
-  - Trig (of sensor 2) to TRIG_2 (Digital Pin 11 by default)
-  - Echo (of sensor 2) to ECHO_2 (Digtal Pin 12 by default)
-  - GND to GND
-  - VCC to 5V
+- Trig (Of sensor 1) to TRIG_1 (Digital Pin 9 by default)
+- Echo (of sensor 1) to ECHO_1 (Digtal Pin 10 by default)
+- Trig (of sensor 2) to TRIG_2 (Digital Pin 11 by default)
+- Echo (of sensor 2) to ECHO_2 (Digtal Pin 12 by default)
+- GND to GND
+- VCC to 5V
 
 TDs sensor:
-  - Yellow wire to A3
-  - Black wire to GND
-  - Red wire to 5V
+- Yellow wire to A3
+- Black wire to GND
+- Red wire to 5V
 
 Temperature sensor:
-  - Dat to (Digtal Pin 2)
-  - GND to GND
-  - VCC to 5V
+- Dat to (Digtal Pin 2)
+- GND to GND
+- VCC to 5V
 
 Warning LED:
 - Input to Digital Pin 15
@@ -77,7 +77,7 @@ enum LevelState
   Normal = 0,
   Warn = 1,
   Shutoff = 2
-}
+};
 
 #include "DHT.h"
 #include <BH1750.h>
@@ -162,8 +162,8 @@ void setup()
   pinMode(flowPin_3, INPUT);
   pinMode(flowPin_4, INPUT);
   pinMode(warnLEDPin, OUTPUT);
-  pinMode(pumpShutoffPin, OUTPUT)
-      digitalWrite(warnLEDPin, LOW);
+  pinMode(pumpShutoffPin, OUTPUT);
+  digitalWrite(warnLEDPin, LOW);
   digitalWrite(pumpShutoffPin, LOW); // initialize pump shutoff and LED as off
   Serial.begin(9600);
   attachInterrupt(digitalPinToInterrupt(flowPin_1), Flow1, RISING);
@@ -190,11 +190,11 @@ void setup()
   // pullup resistor temp sensor
   pinMode(ONE_WIRE_BUS, INPUT_PULLUP);
   if (printLabels)
-    Serial.println("Time (ms), PH, Light (lx), Humidity (%), Ambient Temp (°C), Liquid Temp (°C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min)"); // CSV header
+    Serial.println("Time (ms), PH, Light (lx), Humidity (%), Ambient Temp (°C), Liquid Temp (°C), TDS (ppm), Water Level 1 (cm), Water Level 2 (cm), Flow Rate 1 (L/min), Flow Rate 2 (L/min), Flow Rate 3 (L/min), Flow Rate 4 (L/min)"); // CSV header
 }
 
-unsigned long levelTime = 0 // time when water level event was sensed
-    void loop()
+unsigned long levelTime = 0; // time when water level event was sensed
+void loop()
 {
   humPercent = dht.readHumidity();
   ambTemp = dht.readTemperature();
@@ -214,10 +214,13 @@ unsigned long levelTime = 0 // time when water level event was sensed
   ph = slope * phVolt + offset;
 
   // flow
+  noInterrupts();
   flowCount_1 = 0;
   flowCount_2 = 0;
   flowCount_3 = 0;
   flowCount_4 = 0;
+  interrupts();
+  unsigned long flowStartTime = millis();
 
   // temp sensor
   sensors.requestTemperatures();
@@ -238,17 +241,22 @@ unsigned long levelTime = 0 // time when water level event was sensed
 
   // Trigger ultrasonic pulse
   digitalWrite(TRIG_1, LOW); // when pin is low no sound is emitted
-  digitalWrite(TRIG_2, LOW); // when pin is low no sound is emitted
   delayMicroseconds(2);
   digitalWrite(TRIG_1, HIGH); // pulse sent
-  digitalWrite(TRIG_2, HIGH); // pulse sent
   delayMicroseconds(10);
   digitalWrite(TRIG_1, LOW); // ends pulse
-  digitalWrite(TRIG_2, LOW); // ends pulse
 
   // Measure return time
-  duration_1 = pulseIn(ECHO_1, HIGH); // pulseIn() function measures time in this case the time for which the echo pin is high
-  duration_2 = pulseIn(ECHO_2, HIGH);
+  duration_1 = pulseIn(ECHO_1, HIGH, 30000); // pulseIn() function measures time in this case the time for which the echo pin is high
+
+  delay(30);
+  digitalWrite(TRIG_2, LOW); // when pin is low no sound is emitted
+  delayMicroseconds(2);
+  digitalWrite(TRIG_2, HIGH); // pulse sent
+  delayMicroseconds(10);
+  digitalWrite(TRIG_2, LOW); // ends pulse
+
+  duration_2 = pulseIn(ECHO_2, HIGH, 30000);
 
   // Convert to distance (in cm)
   distance_1 = duration_1 * 0.034 / 2; // 0.034 is the speed of sound  in cm per mircosecond
@@ -260,22 +268,27 @@ unsigned long levelTime = 0 // time when water level event was sensed
   waterLevel_1 = tankHeight_1 - distance_1; // <-- NEW
   waterLevel_2 = tankHeight_2 - distance_2;
 
-  interrupts();               // enable interrupt for recordDelay
-  delay(1000 * recordPeriod); // delay for some number of seconds
-  noInterrupts();             // disable interrupts again
+  delay(1000UL * recordPeriod); // delay for some number of seconds
+  noInterrupts();               // disable interrupts again
+  int count_1 = flowCount_1;
+  int count_2 = flowCount_2;
+  int count_3 = flowCount_3;
+  int count_4 = flowCount_4;
+  interrupts(); // enable interrupt for recordDelay
+  double flowElapsedSec = (millis() - flowStartTime) / 1000.0;
 
   // since F=(5.5*Q), Q = F/5.5, where Q is in L/min and F is in Hz
-  flowRate_1 = flowCount_1 / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_2 = flowCount_2 / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_3 = flowCount_3 / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
-  flowRate_4 = flowCount_4 / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  flowRate_1 = (count_1 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  flowRate_2 = (count_2 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  flowRate_3 = (count_3 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
+  flowRate_4 = (count_4 / flowElapsedSec) / flowSensorConstant; // since count is # of pulses in last second, count is F in Hz
 
   unsigned long currTime = millis(); // current time at end of this iteration, after values level is calculated
 
   // ---------------------------------------------------------- SYSTEM CONTROLS -------------------------------------------------------
   // Send power to / away from hardware as needed
 
-  avg_level = (waterLevel_1 + waterLevel_2) / 2; // get average water level
+  float avg_level = (waterLevel_1 + waterLevel_2) / 2.0; // get average water level
 
   if (avg_level >= maxLevel || avg_level <= minLevel) // we are above max level, or below min level
   {
@@ -301,17 +314,19 @@ unsigned long levelTime = 0 // time when water level event was sensed
       break;
     }
   }
-  else if (highWarnLevel > avg_level > lowWarnLevel) // we are in ideal range
+  else if (avg_level < highWarnLevel && avg_level > lowWarnLevel) // we are in ideal range
   {
     switch (levelState)
+    {
     case Normal:
       // continue ideal operation
       break;
-  default: // we recovered from a warning or shutoff state
-    levelState = Normal;
-    digitalWrite(warnLEDPin, LOW);
-    digitalWrite(pumpShutoffPin, LOW);
-    break;
+    default: // we recovered from a warning or shutoff state
+      levelState = Normal;
+      digitalWrite(warnLEDPin, LOW);
+      digitalWrite(pumpShutoffPin, LOW);
+      break;
+    }
   }
   else if (avg_level >= highWarnLevel || avg_level <= lowWarnLevel) // we are in either warning zone
   {
